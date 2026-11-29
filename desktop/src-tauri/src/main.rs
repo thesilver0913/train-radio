@@ -1,5 +1,5 @@
 // 列車無線 PC版: ../../client の画面を WebView2 で表示する。
-// Rust側の役割は「送話キーの全体検知(他のアプリが前面でも押下/離上を取る)」と「マイクの自動許可」だけ。
+// Rust側の役割は「送話キーの全体検知(他のアプリが前面でも押下/離上を取る)」「マイクの自動許可」「更新」「ログの保存」。
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -56,6 +56,19 @@ fn allow_microphone(window: &tauri::WebviewWindow) {
 
 #[path = "../../../build/update.rs"]
 mod update;
+#[path = "../../../build/applog.rs"]
+mod applog;
+
+/// ログの保存先: ドキュメント\TrainRadio\logs
+fn logs_dir(app: &tauri::AppHandle) -> std::path::PathBuf {
+    app.path().document_dir().unwrap_or_else(|_| std::env::temp_dir()).join("TrainRadio").join("logs")
+}
+
+/// 画面のログをファイルに保存してエクスプローラーで表示する(戻り値は保存先)
+#[tauri::command]
+fn save_log(app: tauri::AppHandle, file: String, text: String) -> Result<String, String> {
+    applog::save_log(&logs_dir(&app), &file, &text, "client")
+}
 
 /// 新しい版のインストーラーをダウンロードして起動する(更新後はこのアプリを起動し直す)
 #[tauri::command]
@@ -65,8 +78,9 @@ async fn install_update(url: String) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![set_ptt_key, install_update])
+        .invoke_handler(tauri::generate_handler![set_ptt_key, install_update, save_log])
         .setup(|app| {
+            applog::install_panic_hook(logs_dir(app.handle()), "client");
             #[cfg(windows)]
             if let Some(w) = app.get_webview_window("main") { allow_microphone(&w); }
             // ponytail: 8msポーリング(旧PowerShell版と同じ方式)。遅延が問題ならキーボードフック(SetWindowsHookEx)へ

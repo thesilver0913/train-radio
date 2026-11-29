@@ -17,7 +17,7 @@
     save({ lastCheck: Date.now() });
     return { current: cur, latest, url: a ? a.browser_download_url : '', available: !!a && newer(latest, cur) };
   }
-  const installMsg = (host) => host.kind === 'apk' ? 'ダウンロード中です。完了するとインストール画面が開きます' : 'ダウンロード中です。完了するとインストーラーが起動し、アプリは一度終了します';
+  const installMsg = (host) => host.kind === 'apk' ? 'ブラウザでダウンロードを開始しました。完了したら通知をタップしてインストールしてください' : 'ダウンロード中です。完了するとインストーラーが起動し、アプリは一度終了します';
 
   // 設定画面の「アップデート」欄。h は見出しのタグ(画面に合わせる)
   const section = (h) => `<section class="upd"><${h}>アップデート</${h}>

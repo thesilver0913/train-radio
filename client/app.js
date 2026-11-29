@@ -25,6 +25,7 @@ function httpBase() {
 const wsUrl = () => httpBase().replace(/^http/, 'ws');
 const sendJson = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 function toast(msg, level = 'info') {
+  AppLog[level === 'error' ? 'error' : level === 'warn' ? 'warn' : 'info']('表示:', msg);
   const el = document.createElement('cds-inline-notification');
   el.setAttribute('kind', { warn: 'warning', ok: 'success', error: 'error' }[level] || 'info'); el.setAttribute('title', msg);
   el.setAttribute('low-contrast', ''); el.setAttribute('hide-close-button', '');
@@ -55,18 +56,18 @@ function syncLoops() {
 function open() {
   clearTimeout(retry); if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} }
   let sock; try { sock = new WebSocket(wsUrl()); } catch (e) { return loginMsg('サーバーのアドレスが不正です'); }
-  ws = sock; ws.binaryType = 'arraybuffer';
+  ws = sock; ws.binaryType = 'arraybuffer'; AppLog.info('接続開始', wsUrl());
   ws.onopen = () => { lastPong = Date.now(); sendJson({ t: 'hello', key, ch: cfg.ch, trainNo: cfg.trainNo, vehicle: cfg.vehicle, password: pw }); };
   ws.onmessage = (e) => { if (typeof e.data === 'string') onMsg(JSON.parse(e.data)); else audio.onAudio(e.data); };
-  ws.onclose = () => {
-    welcome = null; S = null; holdSet.clear(); pttSet(false); audio.setTx(false); renderTrain(); syncLoops();
+  ws.onclose = (e) => {
+    AppLog.info('切断', e.code, e.reason || ''); welcome = null; S = null; holdSet.clear(); pttSet(false); audio.setTx(false); renderTrain(); syncLoops();
     if (wantConn) { $('#conn').hidden = false; retry = setTimeout(open, 2000); }
   };
 }
 function onMsg(m) {
   switch (m.t) {
     case 'welcome':
-      welcome = m; audio.bootId = m.bootId; $('#conn').hidden = true; S = null; DS = null;
+      welcome = m; audio.bootId = m.bootId; AppLog.info('ログイン', m.role, `${m.ch}ch`, m.label || ''); $('#conn').hidden = true; S = null; DS = null;
       if (m.role === 'train') { document.title = `${m.label} - 列車無線`; show('train'); renderTrain(); }
       else { document.title = `指令卓 ${CH_NAME[m.ch]}`; show('disp'); }
       requestWake(); break;
@@ -75,8 +76,8 @@ function onMsg(m) {
     case 'ev': onEvent(m); break;
     case 'toast': toast(m.msg, m.level); break;
     case 'pong': lastPong = Date.now(); break;
-    case 'err': wantConn = false; teardown(); showLogin(m.msg); break;
-    case 'kicked': wantConn = false; teardown(); closeModal(); showLogin('指令により強制ログアウトされました'); break;
+    case 'err': AppLog.warn('接続を拒否されました', m.msg); wantConn = false; teardown(); showLogin(m.msg); break;
+    case 'kicked': AppLog.warn('強制ログアウト'); wantConn = false; teardown(); closeModal(); showLogin('指令により強制ログアウトされました'); break;
   }
 }
 function onEvent(m) {
@@ -100,6 +101,15 @@ $('#fNo').addEventListener('input', syncLoginRows);
 $('#loginForm').addEventListener('submit', (e) => e.preventDefault());
 $('#loginForm').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); login(); } });
 $('#fGo').addEventListener('click', () => login());
+$('#fLog').addEventListener('click', () => exportLog());
+async function exportLog() {
+  const v = UH ? await UH.version().catch(() => '不明') : 'ブラウザ版';
+  const head = [`列車無線 ログ (${new Date().toLocaleString('ja-JP')})`, `バージョン: ${v}`, `環境: ${navigator.userAgent}`,
+    `設定: ${cfg.ch}ch / 列車番号 ${cfg.trainNo || '-'} / 車種 ${cfg.vehicle} / サーバー ${cfg.server || '-'}`,
+    `接続: ${connected() ? `${welcome.role} ${welcome.label || ''}` : '未接続'}`].join('\n');
+  try { const r = await AppLog.export(head); if (r.saved) toast('ログを保存しました: ' + r.saved, 'ok'); }
+  catch (e) { toast('ログを書き出せませんでした: ' + (e.message || e), 'error'); }
+}
 async function login() {
   if ($('#fGo').disabled) return;
   const no = $('#fNo').value.trim().toUpperCase(), srv = $('#fSrv').value.trim();
@@ -281,6 +291,7 @@ function openSettings() {
     ${isTrain ? `<cds-text-input id="sNo2" label="列車番号" maxlength="6" value="${esc(cfg.trainNo)}" autocomplete="off"></cds-text-input>
     ${select('sVeh', '車種', [['shimoden', '下電車'], ['chikatetsu', '地下鉄車']], cfg.vehicle)}` : ''}
     <div><cds-button id="sApply" kind="primary" size="md">適用</cds-button></div></section>
+  <section><h3>ログ</h3><div><cds-button id="sLog" kind="tertiary" size="md">ログを書き出す</cds-button></div></section>
   ${UH ? Updater.section('h3') : ''}
   <section><div><cds-button id="sLogout" kind="danger" size="md">ログアウト</cds-button></div></section>`;
   openModal('設定', html, async (b) => {
@@ -318,6 +329,7 @@ function openSettings() {
       if (isTrain) { no = b.querySelector('#sNo2').value.trim().toUpperCase(); veh = b.querySelector('#sVeh').value; if (!/^[0-9A-Z]{1,6}$/.test(no) || no === '12306') return toast('列車番号は半角英数字(6文字まで)で入力してください(12306は指令専用です)', 'warn'); }
       Object.assign(cfg, { ch, trainNo: no, vehicle: veh }); saveCfg(); sendJson({ t: 'hello', key, ch, trainNo: no, vehicle: veh, password: pw }); closeModal();
     });
+    b.querySelector('#sLog').addEventListener('click', exportLog);
     if (UH) Updater.bind(b, UH);
     b.querySelector('#sLogout').addEventListener('click', () => { sendJson({ t: 'logout' }); teardown(); closeModal(); showLogin(); });
   });

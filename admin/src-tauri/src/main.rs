@@ -175,6 +175,14 @@ fn show_main(app: &AppHandle) {
 
 #[path = "../../../build/update.rs"]
 mod update;
+#[path = "../../../build/applog.rs"]
+mod applog;
+
+/// ログフォルダ(ProgramData\TrainRadio\logs: サーバー本体の server.log と管理アプリの異常終了記録)を開く
+#[tauri::command]
+fn open_logs(srv: tauri::State<Srv>) -> Result<(), String> {
+    open_path(srv.data_dir.join("logs").display().to_string())
+}
 
 /// 新しい版のインストーラーをダウンロードして起動する(更新後はこのアプリを起動し直す)
 #[tauri::command]
@@ -185,10 +193,11 @@ async fn install_update(url: String) -> Result<(), String> {
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app))) // 二重起動時は既存の画面を出す
-        .invoke_handler(tauri::generate_handler![status, logs, start_server, stop_server, restart_server, open_path, install_update])
+        .invoke_handler(tauri::generate_handler![status, logs, start_server, stop_server, restart_server, open_path, install_update, open_logs])
         .setup(|app| {
             let data_dir = PathBuf::from(std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".into())).join("TrainRadio");
             let docs_dir = app.path().document_dir().unwrap_or_else(|_| data_dir.clone());
+            applog::install_panic_hook(data_dir.join("logs"), "admin");
             app.manage(Srv { inner: Arc::new(Mutex::new(Inner::default())), token: new_token(), data_dir, docs_dir });
 
             let open = MenuItem::with_id(app, "open", "管理画面を開く", true, None::<&str>)?;

@@ -18,11 +18,12 @@ const bridge = T ? {
   restart: () => T.core.invoke('restart_server'),
   logs: () => T.core.invoke('logs'),
   open: (path) => T.core.invoke('open_path', { path }),
+  openLogs: () => T.core.invoke('open_logs'),
   onLog: (cb) => T.event.listen('log', (e) => cb(e.payload)),
 } : {
   status: async () => ({ running: true, ready: { port: +q.get('port') || 8080, scheme: 'http' }, token: q.get('t') || '', exitCode: null, lastError: '' }),
   start: async () => {}, stop: async () => {}, restart: async () => {}, logs: async () => ['(開発用表示: ログは管理アプリでのみ表示されます)'],
-  open: async (p) => console.log('open', p), onLog: () => {},
+  open: async (p) => console.log('open', p), openLogs: async () => console.log('open logs'), onLog: () => {},
 };
 
 // アップデート(管理アプリのときだけ。インストーラーで更新すると管理アプリ・サーバーとも置き換わる)
@@ -148,6 +149,7 @@ function addLog(lines) {
   if (atEnd) logEl.scrollTop = logEl.scrollHeight;
 }
 $('#logClear').addEventListener('click', () => { logEl.textContent = ''; });
+$('#logOpen').addEventListener('click', () => bridge.openLogs().catch((e) => addLog(['ログフォルダを開けません: ' + e])));
 
 // ------------------------------------------------------------ 録音
 let lastState = null;

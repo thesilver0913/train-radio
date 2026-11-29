@@ -9,10 +9,22 @@ const ROOT = __dirname, SOUND_DIR = path.join(ROOT, 'sounds');
 //   RADIO_DATA=設定の置き場所(ProgramData\TrainRadio)  RADIO_DOCS=ドキュメント(録音の既定先)  RADIO_ADMIN_TOKEN=管理APIの鍵
 const DATA = process.env.RADIO_DATA || ROOT, DOCS = process.env.RADIO_DOCS || '', ADMIN_TOKEN = process.env.RADIO_ADMIN_TOKEN || '';
 fs.mkdirSync(DATA, { recursive: true });
-if (ADMIN_TOKEN) for (const k of ['log', 'warn', 'error']) {   // 管理画面のログに時刻を付ける
-  const orig = console[k].bind(console);
-  console[k] = (...a) => orig(`[${new Date().toLocaleTimeString('ja-JP', { hour12: false })}]`, ...a);
+// インストール版(管理アプリから起動): 管理画面のログに時刻を付け、ProgramData\TrainRadio\logs\server.log にも残す(1MBで .1 に退避)
+const LOG_FILE = path.join(DATA, 'logs', 'server.log');
+function toLogFile(level, a) {
+  try {
+    fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
+    if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > 1e6) fs.renameSync(LOG_FILE, LOG_FILE + '.1');
+    fs.appendFileSync(LOG_FILE, `${new Date().toLocaleString('ja-JP', { hour12: false })} [${level}] ${require('util').format(...a)}\n`);
+  } catch (e) {}
 }
+if (ADMIN_TOKEN) for (const k of ['log', 'warn', 'error']) {
+  const orig = console[k].bind(console);
+  console[k] = (...a) => { toLogFile(k.toUpperCase(), a); orig(`[${new Date().toLocaleTimeString('ja-JP', { hour12: false })}]`, ...a); };
+}
+// 異常終了の記録: 想定外のエラーは内容(スタック)をログに残して終了する(管理画面には「エラー」と表示される)
+process.on('uncaughtException', (e) => { console.error('[CRASH] 想定外のエラーで停止します:', (e && e.stack) || e); process.exit(1); });
+process.on('unhandledRejection', (e) => { console.error('処理されなかったエラー:', (e && e.stack) || e); });
 const CFG_PATH = process.env.RADIO_CONFIG || path.join(DATA, 'config.json');
 const DISPATCH_NO = '12306', LISTEN_NO = '9999';   // 9999 = 傍受専用(全通話を聞くだけ・操作不可)
 const CHANNELS = [2, 80, 81, 85];
