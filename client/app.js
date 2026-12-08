@@ -147,7 +147,7 @@ function renderTrain() {
   pb.disabled = !can; pb.textContent = can ? `送話 (${keyLabel(cfg.pttKey)})` : on && S.listen ? '傍受専用' : (on && !OPEN(S.ch) ? '受話器を上げて呼出' : '送話');
   if (!can && ptt) pttSet(false);
   $('#trainInfo').innerHTML = welcome && welcome.role === 'train'
-    ? `<b>${esc(welcome.label)}</b>${esc(CH_NAME[welcome.ch])} 列車 ${esc(cfg.trainNo)}${on ? '' : ' (未接続)'}${on && S.listen ? '<br><span class="flag">傍受専用(操作はできません)</span>' : ''}${on && S.guardRecv ? '<br><span class="flag">防護発報を受信中</span>' : ''}` : '';
+    ? `<b>${esc(welcome.label)}</b>${esc(CH_NAME[welcome.ch])} 列車 ${esc(cfg.trainNo)}${on ? '' : ' (未接続)'}${on && S.listen ? '<br><span class="flag">傍受専用(操作はできません)</span>' : ''}${on && S.guardRecv ? '<br><span class="flag">防護発報を受信中</span>' : ''}${on && S.noJson ? `<br><span class="flag">列車番号 ${esc(cfg.trainNo)} は運行情報に見つかりません。列車番号を確認してください</span><br><cds-button size="sm" kind="tertiary" data-act="fixNo">設定を開く</cds-button>` : ''}` : '';
 }
 function fit() {
   const r = $('#radio'); let s;
@@ -184,6 +184,7 @@ function stepVol(d) { cfg.volDisp = Math.max(0, Math.min(10, cfg.volDisp + d)); 
 $('#zVup').addEventListener('click', () => stepVol(1));
 $('#zVdn').addEventListener('click', () => stepVol(-1));
 $('#btnSettings').addEventListener('click', () => openSettings());
+$('#trainInfo').addEventListener('click', (e) => { if (e.target.closest('[data-act="fixNo"]')) openSettings(); });
 
 // ------------------------------------------------------------ 指令卓
 const secTxt = (s) => (s ? esc(s) : '');
@@ -218,7 +219,7 @@ function renderDisp() {
   }).join('') : '<div class="empty">通話はありません</div>';
   // 列車一覧
   $('#dTrains').innerHTML = DS.trains.length ? DS.trains.map((t) =>
-    `<div class="row ${t.online ? '' : 'off'}" data-id="${t.id}"><span class="no">${esc(t.trainNo)}</span><span class="sec">${secTxt(t.section) || '<span class="lab">位置不明</span>'}</span><span class="lab">${esc(t.label)}${t.guard ? ' <span class="flag">防護発報</span>' : ''}${t.online ? '' : ' 切断中'}</span><cds-button size="sm" kind="ghost" data-act="callTrain" data-no="${esc(t.trainNo)}" ${OPEN(DS.ch) || inBc ? 'disabled' : ''}>個別呼出</cds-button></div>`).join('')
+    `<div class="row ${t.online ? '' : 'off'}" data-id="${t.id}"><span class="no">${esc(t.trainNo)}</span><span class="sec">${t.noJson ? '<span class="flag">運行情報なし</span>' : secTxt(t.section) || '<span class="lab">位置不明</span>'}</span><span class="lab">${esc(t.label)}${t.guard ? ' <span class="flag">防護発報</span>' : ''}${t.online ? '' : ' 切断中'}</span><cds-button size="sm" kind="ghost" data-act="callTrain" data-no="${esc(t.trainNo)}" ${OPEN(DS.ch) || inBc ? 'disabled' : ''}>個別呼出</cds-button></div>`).join('')
     : '<div class="empty">接続中の列車はありません</div>';
   // 防護発報
   $('#dGuards').innerHTML = DS.guards.length ? DS.guards.map((g) =>

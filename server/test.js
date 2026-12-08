@@ -52,6 +52,9 @@ let n = 0; const ok = (m) => console.log(`  ✓ ${++n}. ${m}`);
   const sec = (no) => D.st.trains.find((t) => t.trainNo === no).section;
   assert.strictEqual(sec('6110'), '[春日道]→[新開地] 間'); assert.strictEqual(sec('9051'), '[新開地]→[春日道] 間'); assert.strictEqual(sec('3001'), null);
   ok('区間表示: 6110(偶数)=[春日道]→[新開地] 間 / 9051(奇数)=[新開地]→[春日道] 間 / JSONに無い列車は無表示');
+  const nj = (no) => D.st.trains.find((t) => t.trainNo === no).noJson;
+  await until(() => U.st && U.st.noJson, 1000, 'noJson'); assert(nj('3001') && !nj('6110') && B.st && !B.st.noJson);
+  ok('運行情報なし: JSONに列番が無い列車(3001)は列車・指令卓とも警告、ある列車は警告なし');
   // --- 同一列番の2台目
   const A2 = await train('A2', 80, '9051'); assert.notStrictEqual(A2.welcome.label, A.welcome.label); ok('同一列車番号の2台に別の無線機番号');
   // --- 再接続で無線機番号保持
@@ -155,7 +158,7 @@ let n = 0; const ok = (m) => console.log(`  ✓ ${++n}. ${m}`);
   D.clear(); D.tx({ t: 'kick', id: T81.welcome.id }); await sleep(80); assert(D.msgs.some((m) => m.t === 'toast' && m.level === 'warn') && !T81.msgs.some((m) => m.t === 'kicked')); ok('他チャンネルの移動局は強制ログアウトできない');
   [N1, N2, LN].forEach((c) => c.tx({ t: 'logout' })); await sleep(50);
   // --- 位置情報の鮮度
-  jsonNowOffset = -700; await sleep(1500); assert.strictEqual(D.st.trains.find((t) => t.trainNo === '6110').section, null); ok('JSONのnowが10分以上ずれると位置不明扱い');
+  jsonNowOffset = -700; await sleep(1500); assert.strictEqual(D.st.trains.find((t) => t.trainNo === '6110').section, null); assert(!D.st.trains.find((t) => t.trainNo === '3001').noJson); ok('JSONのnowが10分以上ずれると位置不明扱い・運行情報なしの警告は出さない');
   jsonNowOffset = 0; await sleep(1500); assert(D.st.trains.find((t) => t.trainNo === '6110').section); 
   // --- 録音(ch81): 話中の間を1ファイル / 同時発話をミックス / 間隔が空いていなければ連結 / 空けば別ファイル
   const ADPCM = require('./adpcm.js');

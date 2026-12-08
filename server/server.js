@@ -101,6 +101,12 @@ function getPos(p) { // JSONのnowが現在時刻と staleSec(既定10分)以上
   return c.pos.has(p.trainNo) ? c.pos.get(p.trainNo) : null;
 }
 const sectionOf = (p) => ST.section(p.ch, p.trainNo, getPos(p));
+// 走行位置JSONが正常に取れているのに列番が載っていない(列番の誤り)。80/81chの列車のみ、9999(傍受)は除く
+function noJson(p) {
+  const c = chans[p.ch]; if (p.role !== 'train' || p.listen || (p.ch !== 80 && p.ch !== 81)) return false;
+  if (!c.lastOk || c.lastErr || !c.jsonNow || Math.abs(Date.now() / 1000 - c.jsonNow) > cfg.staleSec) return false;
+  return !c.pos.has(p.trainNo);
+}
 
 function fetchJson(url) {
   return new Promise((resolve, reject) => {
@@ -254,7 +260,7 @@ function trainState(p) {
   const recv = guardRecv(p);
   return { t: 'st', role: 'train', ch: p.ch, trainNo: p.trainNo, vehicle: p.vehicle, radioNo: p.radioNo, label: labelOf(p),
     busy: busy(p.ch), handset, listen: !!p.listen, canPtt: !p.listen && (OPEN(p.ch) || handset === 'up'), guardSend: p.guard, guardRecv: recv.length > 0,
-    guardFrom: recv.slice(0, 3).map(labelOf), testRemain: Math.max(0, chans[p.ch].testUntil - Date.now()) };
+    guardFrom: recv.slice(0, 3).map(labelOf), testRemain: Math.max(0, chans[p.ch].testUntil - Date.now()), noJson: noJson(p) };
 }
 function publicSettings() {
   const st = {}; for (const ch of [80, 81]) { const c = chans[ch]; st[ch] = { ok: !c.lastErr && !!c.lastOk, err: c.lastErr, count: c.pos.size, ageSec: c.jsonNow ? Math.round(Date.now() / 1000 - c.jsonNow) : null }; }
@@ -262,7 +268,7 @@ function publicSettings() {
 }
 function dispState(d) {
   const ch = chans[d.ch], now = Date.now();
-  const trains = trainsIn(d.ch).map((t) => ({ id: t.id, trainNo: t.trainNo, label: labelOf(t), vehicle: t.vehicle, section: sectionOf(t), online: online(t), guard: t.guard, inCall: !!callOf(t) }))
+  const trains = trainsIn(d.ch).map((t) => ({ id: t.id, trainNo: t.trainNo, label: labelOf(t), vehicle: t.vehicle, section: sectionOf(t), online: online(t), guard: t.guard, inCall: !!callOf(t), noJson: noJson(t) }))
     .sort((a, b) => a.trainNo.localeCompare(b.trainNo, 'ja', { numeric: true }));
   const calls = [...ch.calls.values()].map((c) => ({ id: c.id, kind: c.kind, state: c.state, origin: c.origin, trainNo: c.trainNo, startedAt: c.startedAt,
     ringLeft: c.state === 'ringing' ? Math.max(0, c.ringEnd - now) : 0,
