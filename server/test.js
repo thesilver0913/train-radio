@@ -109,6 +109,11 @@ let n = 0; const ok = (m) => console.log(`  ✓ ${++n}. ${m}`);
   [D, D2, A, B, E].forEach((c) => c.clear()); B.frame(); await sleep(100);
   assert(A.audio.length === 1 && E.audio.length === 1 && D.audio.length === 1 && B.audio.length === 0); ok('一斉通話中に受話器を上げると指令の承認なしで割込でき、声が全員に届き本人には返らない');
   D.tx({ t: 'mute', on: true }); await sleep(30); D.tx({ t: 'end' }); D2.tx({ t: 'end' }); await until(() => !B.st.busy && B.st.handset === 'down', 1000, 'bc end'); ok('一斉終話で応答通話も終了');
+  [D, A, B, E].forEach((c) => c.clear());
+  E.tx({ t: 'handset', up: true }); await until(() => D.st.calls.some((c) => c.state === 'ringing' && c.trainNo === E.st.trainNo), 1000, 'ring bc');
+  D.tx({ t: 'answer', id: D.st.calls.find((c) => c.state === 'ringing').id, bc: true }); await until(() => E.st.canPtt && A.ev('chime').length && D.st.you.mode && D.st.you.mode.type === 'bc', 1000, 'answerBc');
+  [D, A, B, E].forEach((c) => c.clear()); E.frame(); await sleep(100); assert(A.audio.length === 1 && B.audio.length === 1 && D.audio.length === 1); ok('一斉応答: 一斉通話が始まり、呼出列車の声が他列車にも届く');
+  D.tx({ t: 'end' }); await until(() => E.st.handset === 'down' && !E.st.busy, 1000, 'answerBc end');
   // --- 防護発報
   A.tx({ t: 'guard', on: true }); await until(() => B.st.guardRecv && U.st.guardRecv && A.st.guardSend, 1000, 'guard');
   assert(!E.st.guardRecv); ok('防護発報: pos±1.5以内(6110@11.5)と位置不明(3001)が受信・範囲外(7100@14.5)は不受信');

@@ -211,8 +211,8 @@ function renderDisp() {
     const trains = c.trains.map((t) => `<span class="mono">${esc(t.trainNo)}</span> ${secTxt(t.section)} <span class="mono">${esc(t.label)}</span>`).join(' / ');
     const mine = inCall && y.mode.id === c.id;
     let l2, acts;
-    const btn = (kind, act, text) => `<cds-button size="sm" kind="${kind}" data-act="${act}" data-id="${c.id}">${text}</cds-button>`;
-    if (c.state === 'ringing') { l2 = `呼出中 残り <span class="rl" data-end="${dsAt + c.ringLeft}"></span>秒`; acts = btn('primary', 'answer', '応答') + btn('secondary', 'endCall', '却下'); }
+    const btn = (kind, act, text, size = 'sm') => `<cds-button size="${size}" kind="${kind}" data-act="${act}" data-id="${c.id}">${text}</cds-button>`;
+    if (c.state === 'ringing') { l2 = `呼出中 残り <span class="rl" data-end="${dsAt + c.ringLeft}"></span>秒`; acts = btn('primary', 'answerBc', '一斉応答', 'lg') + btn('tertiary', 'answer', '個別応答') + btn('secondary', 'endCall', '却下'); }
     else if (c.kind === 'reply') { l2 = '一斉通話への応答中'; acts = btn('secondary', 'endCall', '終話'); }
     else { l2 = `個別通話 指令員${c.dispatchers.length}名` + (mine ? (y.muted ? '(ミュート中)' : '(送話中)') : ''); acts = mine ? btn('danger', 'endCall', '終話') : btn('primary', 'answer', '応答(話す)') + btn('secondary', 'join', '参加(聞く)') + btn('secondary', 'endCall', '終話'); }
     return `<div class="call ${c.state === 'ringing' ? 'ringing' : c.kind === 'reply' ? 'reply' : ''}"><div class="l1">${c.state === 'ringing' ? '呼出列車: ' : ''}${trains}</div><div class="l2">${l2}</div><div class="acts">${acts}</div></div>`;
@@ -239,6 +239,7 @@ setInterval(() => {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b || !DS || b.disabled) return; const a = b.dataset.act;
   if (a === 'answer' || a === 'join' || a === 'endCall') sendJson({ t: a, id: +b.dataset.id });
+  else if (a === 'answerBc') sendJson({ t: 'answer', id: +b.dataset.id, bc: true });
   else if (a === 'callTrain') sendJson({ t: 'callTrain', trainNo: b.dataset.no });
   else if (a === 'forceGuard') sendJson({ t: 'forceGuard', trainNo: b.dataset.no });
   else if (a === 'kick') {

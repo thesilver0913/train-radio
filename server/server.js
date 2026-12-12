@@ -169,6 +169,10 @@ function endCall(call, reason) {
   for (const id of call.members) { const t = parties.get(id); if (t) send(t, { t: 'ev', e: 'callEnd', reason }); }
   dirty();
 }
+function startBc(d) {
+  const ch = chans[d.ch], first = ch.bc.size === 0; ch.bc.add(d.id); d.mode = { type: 'bc' }; d.muted = false; d.hold = false;
+  if (first && !OPEN(d.ch)) for (const q of inCh(d.ch)) send(q, { t: 'ev', e: 'chime', ch: d.ch }); // チャイムは通話開始時の1回のみ(2ch・85chは無し)
+}
 function endReplyCalls(ch) { for (const c of [...chans[ch].calls.values()]) if (c.kind === 'reply') endCall(c, 'end'); }
 function endMode(d) {
   if (!d.mode) return; const ch = chans[d.ch];
@@ -200,7 +204,7 @@ function voiceTargets(p) {
     else if (p.ch === 2) { if (ch.bc.size > 0) trainsIn(2).forEach((x) => res.add(x)); } // 2chは指令の通話開始中のみ他列車にも聞こえる
     else {
       const c = callOf(p); if (!c || c.state !== 'active') return [];
-      if (c.kind === 'reply') trainsIn(p.ch).forEach((x) => res.add(x)); // 一斉通話中の応答は全員へ
+      if (c.kind === 'reply' || ch.bc.size > 0) trainsIn(p.ch).forEach((x) => res.add(x)); // 一斉通話中の送話は全列車へ
       else c.members.forEach((id) => { const t = parties.get(id); if (t) res.add(t); });
     }
   }
@@ -377,9 +381,7 @@ function dispMsg(d, m) {
   switch (m.t) {
     case 'bcStart': {
       if (d.mode) { if (d.mode.type === 'call') toast(d, '個別通話中です。一斉に切り替えるには先に終話してください', 'warn'); break; }
-      const first = ch.bc.size === 0; ch.bc.add(d.id); d.mode = { type: 'bc' }; d.muted = false; d.hold = false;
-      if (first && !OPEN(d.ch)) for (const q of inCh(d.ch)) send(q, { t: 'ev', e: 'chime', ch: d.ch }); // チャイムは通話開始時の1回のみ(2ch・85chは無し)
-      dirty(); break;
+      startBc(d); dirty(); break;
     }
     case 'end': endMode(d); dirty(); break;
     case 'leave': if (d.mode) { if (d.hold) setHold(d, false); if (d.mode.type === 'bc') { ch.bc.delete(d.id); if (!ch.bc.size) endReplyCalls(d.ch); } d.mode = null; d.muted = true; } dirty(); break;
@@ -397,7 +399,11 @@ function dispMsg(d, m) {
     case 'answer': case 'join': {
       const c = ch.calls.get(m.id); if (!c) break;
       if (c.state === 'ringing') {
-        c.state = 'active'; c.startedAt = Date.now(); clearTimeout(c.timer); c.kind = ch.bc.size > 0 ? 'reply' : 'individual';
+        const bc = !!m.bc;                                         // 一斉応答: 一斉通話を開始して応答(声は全列車へ)
+        if (bc && d.mode && d.mode.type === 'call') return toast(d, '個別通話中です。一斉応答するには先に終話してください', 'warn');
+        if (!bc && d.mode && d.mode.type === 'bc') return toast(d, '一斉通話中です。個別応答するには先に終話してください', 'warn');
+        if (bc && !d.mode) startBc(d);
+        c.state = 'active'; c.startedAt = Date.now(); clearTimeout(c.timer); c.kind = bc ? 'reply' : 'individual';
         if (c.kind === 'individual') addSameNo(c);                 // 同じ列番の移動局すべてが通話に入る
       }
       if (c.kind === 'individual') {
